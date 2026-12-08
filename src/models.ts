@@ -285,6 +285,24 @@ export interface Measurement {
 }
 
 /**
+ * One ingredient of a recipe, as a read returns it: what was asked for when
+ * the recipe was made, and the ingredient's name.
+ */
+export interface RecipeIngredientLine {
+  readonly food_id: FoodId;
+  readonly serving_id: ServingId;
+  /** How many of that serving went into the recipe, as it was sent. */
+  readonly quantity: Decimal;
+  readonly note: string | null;
+  /**
+   * For one of the end user's own foods, its name now: a food they rename is
+   * shown renamed. For any other food, its name when the recipe was made.
+   * `null` only where it could not be learned.
+   */
+  readonly name: string | null;
+}
+
+/**
  * DM-F6: all four `food_type` values return the **same JSON shape**. One parser
  * serves search, barcode, NLP, image recognition and label scan results, and
  * every key is present on every food — a client that has to check which keys
@@ -338,7 +356,12 @@ export interface Food {
    */
   readonly servings_per_container: Decimal | null;
   readonly data_quality: DataQuality;
-  readonly ingredients: readonly Readonly<Record<string, unknown>>[] | null;
+  /**
+   * A recipe's ingredients, in the order they were given when it was made.
+   * `null` on every food that is not a recipe; a recipe always carries a
+   * list. Every read of a recipe returns them, and so does creating it.
+   */
+  readonly ingredients: readonly RecipeIngredientLine[] | null;
   readonly directions: readonly string[] | null;
   readonly recipe_servings: Decimal | null;
   /** `null` only for a food with no servings at all. */
@@ -349,6 +372,23 @@ export interface Food {
   readonly updated_at: Timestamp;
   /** Weak validator, `W/"…"`. Pass it to `If-None-Match`; see `src/cache.ts`. */
   readonly etag: string;
+}
+
+/** One row of a typeahead list. */
+export interface FoodSuggestion {
+  /** The food's TrackCore id. Pass it to `foods.get` to open the food. */
+  readonly id: string;
+  readonly name: string;
+  /** **`null` for a generic food.** */
+  readonly brand: string | null;
+}
+
+/** `GET /v1/foods/autocomplete`. */
+export interface AutocompleteResults {
+  /** The query as the server read it. */
+  readonly query: string;
+  /** In the catalogue's order. Empty when nothing matches. */
+  readonly suggestions: readonly FoodSuggestion[];
 }
 
 /** `GET /v1/foods/search`. */
@@ -448,11 +488,15 @@ export interface ProbeOk {
  *
  * `matched`: the spoken quantity and unit named one of the food's servings,
  * or a measure it could be scaled to. `default_serving`: the food was found
- * and nothing usable was spoken, so the default serving and a quantity of 1
- * stand in. `no_serving`: the food publishes no serving to log. `no_match`:
- * the catalogue has nothing for the phrase.
+ * and nothing usable was spoken, so one whole default serving stands in:
+ * `consumed_quantity` is that serving's own base quantity, 1 for most and 100
+ * for a "100 g" one. `no_amount`: the food was found and the amount said was
+ * zero or less ("0 cookies"), so there is nothing to log: `quantity` carries
+ * the number as said and `serving_id`, `consumed_quantity` and
+ * `consumed_nutrition` are `null`. `no_serving`: the food publishes no serving
+ * to log. `no_match`: the catalogue has nothing for the phrase.
  */
-export type NlpItemStatus = "matched" | "default_serving" | "no_serving" | "no_match";
+export type NlpItemStatus = "matched" | "default_serving" | "no_amount" | "no_serving" | "no_match";
 
 /**
  * One food a sentence named, resolved against the catalogue.
@@ -465,7 +509,7 @@ export type NlpItemStatus = "matched" | "default_serving" | "no_serving" | "no_m
 export interface NlpItem {
   /** The user's words for this food, as spoken. */
   readonly phrase: string;
-  /** How many, when a number was said; `null` when none was. */
+  /** How many, when a number was said; `null` when none was. Zero or less is kept as said, with the status `no_amount`. */
   readonly quantity: Decimal | null;
   /** The measure, lower-cased, when one was said: `g`, `ml`, `oz`, `cup`, `slice`, …; `null` when none was. */
   readonly unit: string | null;
@@ -981,7 +1025,9 @@ export type HealthRejectionCode =
   | "out_of_range"
   | "invalid_value"
   | "invalid_time"
-  | "invalid_timezone";
+  | "invalid_timezone"
+  /** `start_at` is in a month the server keeps no records for: older than about a year, or far in the future. */
+  | "outside_window";
 
 /** One record of a batch that was not stored, by its index in `records[]`. */
 export interface HealthRejection {

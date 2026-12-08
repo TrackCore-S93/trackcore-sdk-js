@@ -50,6 +50,7 @@ import type {
   ProbeOk,
   ReorderResult,
   SearchResults,
+  AutocompleteResults,
   SessionToken,
   ErasureReceipt,
   Card,
@@ -164,6 +165,7 @@ function decode<T>(body: JsonValue): T {
 export const decodeFood = (body: JsonValue): Food => decode<Food>(body);
 export const decodeBarcodeLookup = (body: JsonValue): BarcodeLookup => decode<BarcodeLookup>(body);
 export const decodeSearchResults = (body: JsonValue): SearchResults => decode<SearchResults>(body);
+export const decodeAutocompleteResults = (body: JsonValue): AutocompleteResults => decode<AutocompleteResults>(body);
 export const decodeNlpResult = (body: JsonValue): NlpResult => decode<NlpResult>(body);
 export const decodeBatchReadResult = (body: JsonValue): BatchReadResult => decode<BatchReadResult>(body);
 export const decodeCapabilityCatalogue = (body: JsonValue): CapabilityCatalogue =>

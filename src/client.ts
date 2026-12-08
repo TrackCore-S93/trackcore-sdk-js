@@ -52,9 +52,11 @@ import {
   updateCustomFood,
   deleteCustomFood,
   createRecipe,
+  updateRecipe,
   type CreateCustomFoodParams,
   type UpdateCustomFoodParams,
   type CreateRecipeParams,
+  type UpdateRecipeParams,
 } from "./resources/ownfoods.js";
 import { createSession, type CreateSessionParams } from "./resources/auth.js";
 import { eraseUser, type EraseUserOptions } from "./resources/users.js";
@@ -108,10 +110,12 @@ import {
   getFood,
   lookupBarcode,
   searchFoods,
+  autocompleteFoods,
   type BatchFoodsOptions,
   type GetFoodOptions,
   type LookupBarcodeOptions,
   type SearchFoodsParams,
+  type AutocompleteFoodsParams,
 } from "./resources/foods.js";
 import { extractLabel, type ExtractLabelOptions, type LabelImage } from "./resources/label.js";
 import {
@@ -125,10 +129,10 @@ import {
 } from "./resources/image.js";
 import { searchSpeech, searchText, type SearchSpeechOptions } from "./resources/nlp.js";
 import type { JsonObject } from "./json.js";
-import type { BarcodeLookup, BatchReadResult, Food, NlpResult, SearchResults } from "./models.js";
+import type { AutocompleteResults, BarcodeLookup, BatchReadResult, Food, NlpResult, SearchResults } from "./models.js";
 
 /** The SDK version, stamped into the `User-Agent`. Kept in step with package.json. */
-export const VERSION = "0.12.0";
+export const VERSION = "0.13.0";
 
 export const DEFAULT_BASE_URL = "https://api.trackcore.dev";
 
@@ -305,6 +309,13 @@ export class TrackCore {
   readonly foods = {
     /** `GET /v1/foods/search`. See {@link searchFoods}. */
     search: (params: SearchFoodsParams): Promise<SearchResults> => searchFoods(this, params),
+    /**
+     * `GET /v1/foods/autocomplete`: the list a search box shows while the
+     * user types. Open a suggestion with `foods.get(suggestion.id)`. See
+     * {@link autocompleteFoods}.
+     */
+    autocomplete: (params: AutocompleteFoodsParams): Promise<AutocompleteResults> =>
+      autocompleteFoods(this, params),
     /** `GET /v1/foods/{food_id}`. See {@link getFood}. */
     get: (foodId: string, options?: GetFoodOptions): Promise<Food> => getFood(this, foodId, options),
     /** `GET /v1/foods?ids=…`. See {@link batchFoods}. */
@@ -328,6 +339,9 @@ export class TrackCore {
     /** `POST /v1/foods/recipes`. See {@link createRecipe}. */
     recipes: {
       create: (params: CreateRecipeParams): Promise<Food> => createRecipe(this, params),
+      /** Rename a recipe in place: its name and brand. See {@link updateRecipe}. */
+      update: (foodId: string, params: UpdateRecipeParams): Promise<Food> =>
+        updateRecipe(this, foodId, params),
     },
   };
 

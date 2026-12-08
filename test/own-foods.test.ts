@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TrackCore } from "../src/client.js";
+import { Decimal } from "../src/decimal.js";
+import { RequestError, ValidationError, isErrorOfReason } from "../src/errors.js";
 import type { FetchLike } from "../src/transport.js";
 
 const SECRET = `tc_sk_live_${"7kQ2mF4xT9bR3vN8pL5wC1yH6zJ0dG7sA4eU2iO9kM3"}`;
@@ -133,6 +135,98 @@ describe("the end user's own foods: list, edit, photo", () => {
     const body = JSON.parse(sent.body) as Record<string, unknown>;
     expect(body["image_url"]).toBe("https://cdn.example.com/bar.jpg");
     expect(food.image_url).toBe("https://cdn.example.com/bar.jpg");
+  });
+});
+
+const RECIPE =
+  '{"food_id":"tc_food_9","food_type":"recipe","name":"Monday breakfast","brand":null,"image_url":null,' +
+  '"servings":[{"serving_id":"tc_srv_9_0","serving_id_version":1,"description":"1 serving","household_unit":null,' +
+  '"base_quantity":1,"metric_amount":null,"metric_unit":null,"gram_weight_per_household_unit":null,' +
+  '"is_metric_default":false,"is_synthesised":true,"nutrition":{"energy":{"value":239.0,"unit":"kcal"}}}],' +
+  '"default_serving_id":"tc_srv_9_0","measurements":[],' +
+  '"package_quantity":null,"package_unit":null,"servings_per_container":null,' +
+  '"data_quality":"ok",' +
+  '"ingredients":[' +
+  '{"food_id":"tc_food_1","serving_id":"tc_srv_1_0","quantity":40,"note":null,"name":"Porridge oats"},' +
+  '{"food_id":"tc_food_0H0MSKADSH7000000000000000","serving_id":"fs:35718:58449","quantity":0.50,"note":"peeled","name":"Apples"},' +
+  '{"food_id":"tc_food_0H0WRKJC1J6RTKE00000000000","serving_id":"fs:1:2","quantity":1,"note":null,"name":null}],' +
+  '"directions":null,"recipe_servings":2,' +
+  '"energy_reconciliation":null,"tolerance_version":null,' +
+  '"provenance":{"source":"computed","upstream_id":null,"upstream_version":null,"fields":{}},' +
+  '"updated_at":"2026-12-07T10:00:00Z","etag":"W/\\"r1\\""}';
+
+describe("recipes: ingredients on every read, and a rename in place", () => {
+  it("a recipe's ingredients come back typed, quantities as written", async () => {
+    const { client } = clientRecording(RECIPE);
+    const recipe = await client.foods.get("tc_food_9");
+    expect(recipe.food_type).toBe("recipe");
+    expect(recipe.ingredients).toHaveLength(3);
+    const [oats, apples, unnamed] = recipe.ingredients ?? [];
+    expect(oats?.name).toBe("Porridge oats");
+    expect(oats?.food_id).toBe("tc_food_1");
+    expect(oats?.serving_id).toBe("tc_srv_1_0");
+    expect(oats?.quantity).toEqual(new Decimal("40"));
+    expect(oats?.note).toBeNull();
+    // 0.50 stays 0.50: a quantity is never a JavaScript number.
+    expect(apples?.quantity.toString()).toBe("0.50");
+    expect(apples?.note).toBe("peeled");
+    // A name that could not be learned is null, and the line is still there.
+    expect(unnamed?.name).toBeNull();
+  });
+
+  it("a food that is not a recipe has null ingredients", async () => {
+    const { client } = clientRecording(FOOD);
+    expect((await client.foods.get("tc_food_1")).ingredients).toBeNull();
+  });
+
+  it("foods.recipes.create returns the ingredients with the recipe", async () => {
+    const { client, sent } = clientRecording(RECIPE, 201);
+    const recipe = await client.foods.recipes.create({
+      name: "Monday breakfast",
+      recipeServings: "2",
+      ingredients: [{ foodId: "tc_food_1", servingId: "tc_srv_1_0", quantity: "40" }],
+    });
+    expect(sent.method).toBe("POST");
+    expect(recipe.ingredients?.map((line) => line.name)).toEqual(["Porridge oats", "Apples", null]);
+  });
+
+  it("foods.recipes.update renames a recipe with one PATCH and keeps its id", async () => {
+    const { client, sent } = clientRecording(RECIPE);
+    const recipe = await client.foods.recipes.update("tc_food_9", { name: "Monday breakfast" });
+    expect(sent.method).toBe("PATCH");
+    expect(sent.url).toContain("/v1/foods/custom/tc_food_9");
+    expect(JSON.parse(sent.body)).toEqual({ name: "Monday breakfast" });
+    expect(recipe.food_id).toBe("tc_food_9");
+    expect(recipe.name).toBe("Monday breakfast");
+    expect(recipe.ingredients).toHaveLength(3);
+  });
+
+  it("foods.recipes.update sends null to remove the brand, and nothing it was not given", async () => {
+    const { client, sent } = clientRecording(RECIPE);
+    await client.foods.recipes.update("tc_food_9", { brand: null });
+    expect(JSON.parse(sent.body)).toEqual({ brand: null });
+    await client.foods.recipes.update("tc_food_9", { name: "A", brand: "Home" });
+    expect(JSON.parse(sent.body)).toEqual({ name: "A", brand: "Home" });
+  });
+
+  it("foods.recipes.update refuses an edit of nothing, and a missing id, before sending", async () => {
+    const { client, sent } = clientRecording(RECIPE);
+    await expect(client.foods.recipes.update("tc_food_9", {})).rejects.toBeInstanceOf(ValidationError);
+    await expect(client.foods.recipes.update("", { name: "x" })).rejects.toBeInstanceOf(ValidationError);
+    expect(sent.url).toBe("");
+  });
+
+  it("a refused field on a recipe is a RequestError that names the field", async () => {
+    const refusal =
+      '{"error":{"code":"invalid_request","reason":"recipe_not_editable","parameter":"servings",' +
+      '"message":"A recipe\'s name and brand can be changed and nothing else: its servings are computed from its ingredients, and it carries no photo.",' +
+      '"request_id":"req_test","docs_url":"https://docs.trackcore.dev/errors/invalid_request"}}';
+    const { client } = clientRecording(refusal, 400);
+    const failure = await client.foods.custom
+      .update("tc_food_9", { name: "x", defaultServingId: "tc_srv_9_0" })
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(RequestError);
+    expect(isErrorOfReason(failure, "recipe_not_editable")).toBe(true);
   });
 });
 

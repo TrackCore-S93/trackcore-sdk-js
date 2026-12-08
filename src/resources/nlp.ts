@@ -33,6 +33,15 @@ export interface SearchSpeechOptions {
    * time. Omit it, or pass a blank string, for a first sentence.
    */
   readonly context?: string | undefined;
+  /**
+   * The user's language and country, for example `en-GB`. Food words are read
+   * the way they are used there (British "chips" are fries), text in another
+   * language is understood, and a spoken pint or fluid ounce is the local one
+   * (568 ml in the UK, 473 ml in the US). A language with an optional country:
+   * `en`, `en-GB`, `de_AT`. Anything else is refused with a `RequestError`
+   * naming `locale`. Omit it and the sentence is read as written.
+   */
+  readonly locale?: string | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly timeoutMs?: number | undefined;
   readonly filename?: string | undefined;
@@ -52,7 +61,7 @@ export async function searchText(
     method: "POST",
     path: "/v1/nlp",
     body: hasContext(options.context) ? { text, context: options.context } : { text },
-    ...(options.cookingMethod === undefined ? {} : { query: { cooking_method: options.cookingMethod } }),
+    ...queryOf(options),
     timeoutMs: options.timeoutMs ?? 20_000,
     ...(options.signal !== undefined ? { signal: options.signal } : {}),
   });
@@ -74,7 +83,7 @@ export async function searchSpeech(
     method: "POST",
     path: "/v1/nlp",
     rawBody: form,
-    ...(options.cookingMethod === undefined ? {} : { query: { cooking_method: options.cookingMethod } }),
+    ...queryOf(options),
     timeoutMs: options.timeoutMs ?? 30_000,
     ...(options.signal !== undefined ? { signal: options.signal } : {}),
   });
@@ -92,6 +101,18 @@ function decodeNlp(body: JsonValue, status: number, requestId: string | null): N
   // A gateway from before itemisation sends no `items`; an empty list is what
   // it would have said, and keeps the field's type honest.
   return Array.isArray(result.items) ? result : { ...result, items: [] };
+}
+
+/**
+ * The two query parameters. A query rather than body fields because the body
+ * is either JSON or a recording, and one spelling serves both. A blank locale
+ * is no locale.
+ */
+function queryOf(options: SearchSpeechOptions): { query?: Record<string, string> } {
+  const query: Record<string, string> = {};
+  if (options.cookingMethod !== undefined) query["cooking_method"] = options.cookingMethod;
+  if (typeof options.locale === "string" && options.locale.trim() !== "") query["locale"] = options.locale.trim();
+  return Object.keys(query).length === 0 ? {} : { query };
 }
 
 /** A blank context is no context: the call is a first sentence. */

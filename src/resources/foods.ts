@@ -21,8 +21,14 @@
  */
 
 import { ValidationError } from "../errors.js";
-import { decodeBarcodeLookup, decodeBatchReadResult, decodeFood, decodeSearchResults } from "../decode.js";
-import type { BarcodeLookup, BatchReadResult, Food, SearchResults } from "../models.js";
+import {
+  decodeAutocompleteResults,
+  decodeBarcodeLookup,
+  decodeBatchReadResult,
+  decodeFood,
+  decodeSearchResults,
+} from "../decode.js";
+import type { AutocompleteResults, BarcodeLookup, BatchReadResult, Food, SearchResults } from "../models.js";
 import type { Transport } from "../transport.js";
 
 /** Anything carrying a transport. `TrackCore` satisfies it. */
@@ -76,6 +82,42 @@ export async function searchFoods(client: HasTransport, params: SearchFoodsParam
     revalidate: params.revalidate,
   });
   return decodeSearchResults(response.body);
+}
+
+/** How many suggestions a typeahead may ask for. More is clamped to this by the server. */
+export const AUTOCOMPLETE_MAX_LIMIT = 20;
+
+export interface AutocompleteFoodsParams {
+  /** What the user has typed so far. Required, 2–200 characters. */
+  readonly q: string;
+  /** How many suggestions, 1 to 20. Default 8. */
+  readonly limit?: number | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+/**
+ * `GET /v1/foods/autocomplete`: the list a search box shows while the user
+ * types.
+ *
+ * Each suggestion is a name, a brand and an `id`. The id is the food's
+ * TrackCore id: pass it to `getFood` to open the food the user tapped. A
+ * suggestion carries no servings and no nutrition, which is what keeps it
+ * quick enough to call on every keystroke.
+ *
+ * Nothing matching is a `200` with `suggestions: []`, never an error. Metered
+ * as `nutrition.search`, the same as a search.
+ */
+export async function autocompleteFoods(
+  client: HasTransport,
+  params: AutocompleteFoodsParams,
+): Promise<AutocompleteResults> {
+  const response = await client.transport.request({
+    method: "GET",
+    path: "/v1/foods/autocomplete",
+    query: { q: params.q, limit: params.limit },
+    signal: params.signal,
+  });
+  return decodeAutocompleteResults(response.body);
 }
 
 export interface GetFoodOptions {

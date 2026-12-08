@@ -17,6 +17,7 @@ import { decimalOrNull } from "./profile.js";
  * `undecided_fields`. For an end user's stored profile use {@link readPlan}.
  */
 export interface CalculateParams {
+  /** Whole years, 13 to 130. Outside that is `400 invalid_request` naming `age`. */
   readonly age: number;
   readonly heightCm: string | number;
   readonly weightKg: string | number;

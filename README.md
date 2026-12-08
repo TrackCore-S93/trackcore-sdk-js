@@ -515,8 +515,11 @@ trackcore.clearUser()                                     // stops sending it
 trackcore.externalId                                      // string | null, read-only
 
 trackcore.foods.search({ q, page?, pageSize?, region?, language?, signal?, revalidate? })
+trackcore.foods.autocomplete({ q, limit?, signal? })      // typeahead; open a row with foods.get(suggestion.id)
 trackcore.foods.get(foodId, { signal?, revalidate? })
 trackcore.foods.batch(ids, { signal?, revalidate? })      // max 100 (P-021)
+trackcore.nlp.search(text, { locale?, cookingMethod?, context?, signal? })       // locale e.g. "en-GB"
+trackcore.nlp.fromSpeech(audio, { locale?, cookingMethod?, context?, signal? })
 trackcore.capabilities.list({ signal? })
 trackcore.health()
 

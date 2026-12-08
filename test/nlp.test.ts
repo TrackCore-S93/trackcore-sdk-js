@@ -57,6 +57,32 @@ describe("nlp", () => {
     expect(miss.consumed_nutrition).toBeNull();
   });
 
+  it("sends the locale as a query parameter, for text and for a recording", async () => {
+    const urls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      urls.push(String(input));
+      return {
+        status: 200,
+        headers: new Headers({ "Content-Type": "application/json", "X-Request-Id": "req_test" }),
+        text: async () => RESULT,
+      } as unknown as Response;
+    };
+    const client = new TrackCore({ apiKey: SECRET, fetch: fetchImpl });
+    await client.nlp.search("a pint of milk", { locale: "en-GB" });
+    await client.nlp.search("a pint of milk", { locale: "en-GB", cookingMethod: "grilled" });
+    await client.nlp.fromSpeech({ bytes: new Uint8Array([1, 2, 3]) }, { locale: " en-GB " });
+    await client.nlp.search("a pint of milk", { locale: "  " });
+    await client.nlp.search("a pint of milk");
+
+    expect(new URL(urls[0]!).searchParams.get("locale")).toBe("en-GB");
+    expect(new URL(urls[1]!).searchParams.get("locale")).toBe("en-GB");
+    expect(new URL(urls[1]!).searchParams.get("cooking_method")).toBe("grilled");
+    expect(new URL(urls[2]!).searchParams.get("locale")).toBe("en-GB");
+    // A blank locale is no locale, and no locale sends no parameter at all.
+    expect(new URL(urls[3]!).search).toBe("");
+    expect(new URL(urls[4]!).search).toBe("");
+  });
+
   it("reads a response from before itemisation as empty items", async () => {
     const fetchImpl: FetchLike = async () =>
       ({

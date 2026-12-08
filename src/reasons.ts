@@ -190,7 +190,7 @@ export const ERROR_REASONS: Readonly<Record<TrackCoreErrorReason, ErrorReasonSpe
   partial_serving_list_refused: Object.freeze({ code: "invalid_request", status: 400, domain: "foods", messageTemplate: "include_servings=false is refused: every food read carries every serving." }),
   range_end_before_start: Object.freeze({ code: "invalid_request", status: 400, domain: "platform", messageTemplate: "`to` is before `from`." }),
   range_too_long: Object.freeze({ code: "invalid_request", status: 400, domain: "platform", messageTemplate: "The range may span at most {limit} days." }),
-  recipe_not_editable: Object.freeze({ code: "invalid_request", status: 400, domain: "foods", messageTemplate: "A recipe cannot be edited: its nutrition is computed from its ingredients." }),
+  recipe_not_editable: Object.freeze({ code: "invalid_request", status: 400, domain: "foods", messageTemplate: "A recipe's name and brand can be changed and nothing else: its servings are computed from its ingredients, and it carries no photo." }),
   records_empty: Object.freeze({ code: "invalid_request", status: 400, domain: "health", messageTemplate: "records must hold at least one record." }),
   region_invalid: Object.freeze({ code: "invalid_request", status: 400, domain: "image", messageTemplate: "region must be two letters." }),
   serving_listed_twice: Object.freeze({ code: "invalid_request", status: 400, domain: "foods", messageTemplate: "A serving_id appears more than once in servings." }),

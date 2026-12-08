@@ -57,6 +57,13 @@ export interface CreateCustomFoodParams {
    */
   readonly imageUrl?: string | null | undefined;
   readonly servings: readonly CustomServing[];
+  /**
+   * Leave this out on a create: the first serving is the default. A new
+   * food's servings get their ids when it is created, so there is no id to
+   * name yet, and one that matches no serving is `422 serving_not_found`. To
+   * choose another default, pass it to {@link updateCustomFood} with an id
+   * from the food that came back.
+   */
   readonly defaultServingId?: string | undefined;
   readonly signal?: AbortSignal | undefined;
 }
@@ -126,8 +133,12 @@ export interface UpdateCustomFoodParams {
  * entry stores a copy of the food (P-002). A recipe that uses the food keeps
  * the nutrition it was computed with.
  *
- * A recipe cannot be edited here (`400 recipe_not_editable`): its nutrition is
- * computed from its ingredients.
+ * Given a recipe's id it renames the recipe: `name` and `brand` are applied
+ * and the recipe keeps its id, its ingredients and its nutrition. `servings`,
+ * `defaultServingId` and `imageUrl` are refused for a recipe
+ * (`400 recipe_not_editable`, with `parameter` naming the one refused), and
+ * nothing in that call is applied. {@link updateRecipe} is the same call with
+ * only the two keys a recipe takes.
  */
 export async function updateCustomFood(
   client: HasTransport,
@@ -153,6 +164,47 @@ export async function updateCustomFood(
       "params",
       "updateCustomFood: nothing to change. Pass a name, a brand, an imageUrl, servings or a defaultServingId.",
     );
+  }
+  const response = await client.transport.request({
+    method: "PATCH",
+    path: `/v1/foods/custom/${encodeURIComponent(foodId)}`,
+    body,
+    signal: params.signal,
+  });
+  return decodeFood(response.body);
+}
+
+export interface UpdateRecipeParams {
+  readonly name?: string | undefined;
+  /** `null` removes the brand. Left out, the brand is not touched. */
+  readonly brand?: string | null | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+/**
+ * `PATCH /v1/foods/custom/{food_id}` with a recipe's id — rename a recipe.
+ *
+ * The recipe is renamed in place. Its `food_id` does not change, its
+ * ingredients and nutrition are not touched or recomputed, and a favourite or
+ * a diary entry that names it still finds it. So a saved meal is renamed with
+ * this one call, not by creating a new recipe and deleting the old one.
+ *
+ * Only `name` and `brand` can be changed. A recipe's servings are computed
+ * from its ingredients, and it carries no photo.
+ */
+export async function updateRecipe(
+  client: HasTransport,
+  foodId: string,
+  params: UpdateRecipeParams,
+): Promise<Food> {
+  if (foodId === "") {
+    throw new ValidationError("foodId", "updateRecipe: a food id is required");
+  }
+  const body: Record<string, unknown> = {};
+  if (params.name !== undefined) body["name"] = params.name;
+  if (params.brand !== undefined) body["brand"] = params.brand;
+  if (Object.keys(body).length === 0) {
+    throw new ValidationError("params", "updateRecipe: nothing to change. Pass a name or a brand.");
   }
   const response = await client.transport.request({
     method: "PATCH",

@@ -125,9 +125,10 @@ export interface LogFoodParams {
    * How many of the serving the end user ate. **Not** the serving's own
    * `base_quantity`, which is how many the serving's nutrition describes —
    * merging the two is how `grounds` arrived at silent zero nutrition (P-004).
+   * At most 10000; more is refused with the reason `quantity_too_large`.
    */
   readonly consumedQuantity: number | string | Decimal;
-  /** RFC 3339, when the food was eaten. Omitted means now. */
+  /** RFC 3339, when the food was eaten. Omitted means now. From 1900 to one year from today, as `localDate` is. */
   readonly eatenAt?: string | undefined;
   /** `YYYY-MM-DD` in `timezone`. Omitted is derived from `eatenAt`. */
   readonly localDate?: string | undefined;
@@ -224,9 +225,10 @@ export async function deleteEntry(
 /**
  * `POST /v1/diary/entries/reorder` — set the display order within one meal.
  *
- * Every entry in the meal must be named. A partial order would leave two
- * entries claiming one position, and the day read would pick between them
- * arbitrarily.
+ * The entries named come first, in the order sent. Any entry of the meal left
+ * out follows them in the order it already had, so a partial list is fine and
+ * no two entries are left claiming one position. The result's `entry_ids` is
+ * the whole meal in its final order.
  */
 export async function reorderEntries(
   client: HasTransport,
@@ -331,6 +333,7 @@ export async function deleteMeal(
 }
 
 export interface CopyParams {
+  /** The days to copy onto, each from 1900-01-01 to one year from today. The day copied from is refused. */
   readonly targetDates: readonly string[];
   readonly timezone?: string | undefined;
   readonly signal?: AbortSignal | undefined;
@@ -558,7 +561,7 @@ export interface SetGoalParams {
   /**
    * The day's calorie target in kcal, a shorthand for `targets.energy`. Set,
    * it wins over `targets.energy` in the same call; omitted keeps the one in
-   * force; `null` clears it.
+   * force; `null` clears it. At most 100000, here and as `targets.energy`.
    */
   readonly calories?: number | string | null | undefined;
   /** The day's water target in millilitres. Omitted keeps the one in force; `null` clears it. */

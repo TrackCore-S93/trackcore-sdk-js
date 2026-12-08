@@ -486,7 +486,7 @@
       "code": "invalid_request",
       "status": 400,
       "domain": "foods",
-      "message_template": "A recipe cannot be edited: its nutrition is computed from its ingredients.",
+      "message_template": "A recipe's name and brand can be changed and nothing else: its servings are computed from its ingredients, and it carries no photo.",
       "required_fields": []
     },
     {

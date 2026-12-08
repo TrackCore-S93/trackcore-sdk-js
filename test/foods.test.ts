@@ -11,7 +11,7 @@ import { TrackCore } from "../src/client.js";
 import { Decimal } from "../src/decimal.js";
 import { consumedQuantityFor } from "../src/measurements.js";
 import { ResourceError, ValidationError } from "../src/errors.js";
-import { BATCH_MAX_IDS, batchFoods, getFood, lookupBarcode, searchFoods } from "../src/resources/foods.js";
+import { BATCH_MAX_IDS, autocompleteFoods, batchFoods, getFood, lookupBarcode, searchFoods } from "../src/resources/foods.js";
 import type { FetchLike } from "../src/transport.js";
 
 const FIXTURES = join(import.meta.dirname, "fixtures");
@@ -80,6 +80,54 @@ describe("search", () => {
       code: "upstream_unavailable",
       isTransient: true,
     });
+  });
+});
+
+describe("autocomplete", () => {
+  const BODY =
+    '{"query":"appl","suggestions":[{"id":"tc_food_01HZX","name":"Apples","brand":null},{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","name":"Apple Juice","brand":"Tree Top"}]}';
+
+  it("asks for suggestions and returns ids that open the food", async () => {
+    let url = "";
+    const fetchImpl: FetchLike = async (input) => {
+      url = String(input);
+      return {
+        status: 200,
+        headers: new Headers({ "Content-Type": "application/json", "X-Request-Id": "req_test" }),
+        text: async () => BODY,
+      } as unknown as Response;
+    };
+    const client = new TrackCore({ apiKey: SECRET, fetch: fetchImpl });
+    const found = await client.foods.autocomplete({ q: "appl", limit: 5 });
+
+    const asked = new URL(url);
+    expect(asked.pathname).toBe("/v1/foods/autocomplete");
+    expect(asked.searchParams.get("q")).toBe("appl");
+    expect(asked.searchParams.get("limit")).toBe("5");
+    expect(found.query).toBe("appl");
+    expect(found.suggestions).toHaveLength(2);
+    expect(found.suggestions[0]).toEqual({ id: "tc_food_01HZX", name: "Apples", brand: null });
+    expect(found.suggestions[1]?.brand).toBe("Tree Top");
+  });
+
+  it("sends no limit when none is given, and autocompleteFoods is the same call", async () => {
+    const urls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      urls.push(String(input));
+      return {
+        status: 200,
+        headers: new Headers({ "Content-Type": "application/json", "X-Request-Id": "req_test" }),
+        text: async () => '{"query":"zz","suggestions":[]}',
+      } as unknown as Response;
+    };
+    const client = new TrackCore({ apiKey: SECRET, fetch: fetchImpl });
+    const viaMethod = await client.foods.autocomplete({ q: "zz" });
+    const viaFunction = await autocompleteFoods(client, { q: "zz" });
+    expect(new URL(urls[0]!).searchParams.has("limit")).toBe(false);
+    expect(urls[1]).toBe(urls[0]);
+    // Nothing matching is an empty list, never an error.
+    expect(viaMethod.suggestions).toEqual([]);
+    expect(viaFunction).toEqual(viaMethod);
   });
 });
 

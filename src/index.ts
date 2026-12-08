@@ -86,12 +86,15 @@ export {
 // -- tree-shakeable resource functions (SDK-W5) -----------------------------
 export {
   searchFoods,
+  autocompleteFoods,
   getFood,
   batchFoods,
   lookupBarcode,
+  AUTOCOMPLETE_MAX_LIMIT,
   BATCH_MAX_IDS,
   QUERY_MAX_LENGTH,
   QUERY_MIN_LENGTH,
+  type AutocompleteFoodsParams,
   type BatchFoodsOptions,
   type GetFoodOptions,
   type HasTransport,
@@ -119,6 +122,7 @@ export type {
   NutritionDocument,
   NlpItem,
   Measurement,
+  RecipeIngredientLine,
   NlpItemStatus,
   NlpResult,
   ProbeOk,
@@ -126,6 +130,8 @@ export type {
   ProvenanceSource,
   ReconciliationBasis,
   ReconciliationReason,
+  AutocompleteResults,
+  FoodSuggestion,
   SearchResults,
   Serving,
   ServingId,
@@ -184,6 +190,7 @@ export type {
   UpdateCustomFoodParams,
   RecipeIngredient,
   CreateRecipeParams,
+  UpdateRecipeParams,
 } from "./resources/ownfoods.js";
 export { createSession, type CreateSessionParams } from "./resources/auth.js";
 export type { EraseUserOptions } from "./resources/users.js";
